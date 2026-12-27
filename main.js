@@ -1,15 +1,21 @@
-import { loadTodos,saveTodos } from './storage.js';
 import {
-    todoList,
-    filterBtns,
-    renderTodos,
-    renderStats,
-    highlightFilter
+  fetchTodos,
+  createTodo,
+  updateTodo,
+  removeTodo
+} from './api.js';
+
+import {
+  todoList,
+  filterBtns,
+  renderTodos,
+  renderStats,
+  highlightFilter
 } from './ui.js';
 
-let todos = loadTodos();
-let currentFilter = "all";
-let searchKeyword = "";
+let todos = [];
+let currentFilter = 'all';
+let searchKeyword = '';
 
 const toggleAllBtn = document.querySelector('#toggleAllBtn');
 const clearDoneBtn = document.querySelector('#clearDoneBtn');
@@ -17,141 +23,159 @@ const searchInput = document.querySelector('#searchInput');
 const todoInput = document.querySelector('#todoinput');
 const addBtn = document.querySelector('#addBtn');
 
-function render(){
-
-    //根据筛选条件过滤
-    // const filteredTodos = todos.filter((item) => {
-    //     if(currentFilter === 'active') return  !item.done;
-    //     if(currentFilter === 'done') return item.done;
-    //     return true;
-    // });
-      const filteredTodos = todos.filter((item) => {
-      const matchFilter = currentFilter === 'active' ? !item.done :
+function render() {
+  const filteredTodos = todos.filter((item) => {
+    const matchFilter =
+      currentFilter === 'active' ? !item.done :
       currentFilter === 'done' ? item.done :
       true;
 
-      const matchkeyword = item.text.includes(searchKeyword);
-      return matchFilter && matchkeyword;
-    });
-     renderTodos(filteredTodos);
-    const stats = todos.reduce(
-      (acc,item) => {
-        acc.total++;
-        if (item.done) acc.done++;
-        else acc.active++;
-        return acc;
-      },
-      { total:0, done:0,active:0}
-      );
-      renderStats(stats.total,stats.active,stats.done);
-      highlightFilter(currentFilter);
-    }
-    //===============4.操作函数===========
-   function addTodo() {
-    const text = todoInput.value.trim();
-     if(!text) {
-        alert('请输入内容');
-        return;
-     }
-     todos.push({
-        id:Date.now(),
-        text,
-        done:false
-     });
-     todoInput.value = '';
-     saveTodos(todos);
-     render();
+    const matchKeyword = item.text.includes(searchKeyword);
+    return matchFilter && matchKeyword;
+  });
 
-   }
-   function deleteTodo(id){
-    const index = todos.findIndex((item) => item.id === Number(id));
-    if (index !== -1){
-        todos.splice(index,1);
-        saveTodos(todos);
-        render();
+  renderTodos(filteredTodos);
 
-    }
+  const stats = todos.reduce(
+    (acc, item) => {
+      acc.total++;
+      if (item.done) acc.done++;
+      else acc.active++;
+      return acc;
+    },
+    { total: 0, done: 0, active: 0 }
+  );
+
+  renderStats(stats.total, stats.active, stats.done);
+  highlightFilter(currentFilter);
 }
-    function toggleTodo(id){
-        const target = todos.find((item) => item.id === Number(id));
-        if(target) {
-            target.done = !target.done;
-            saveTodos(todos);
-            render();
-        }
-    }
-    function toggleAll() {
-      const allDone = todos.length > 0 && todos.every((item) => item.done);
-      todos = todos.map((item) => ({
-        ...item,
-        done: !allDone
-      }));
-      saveTodos(todos);
-      render();
-    }
-    function clearDone() {
-      todos = todos.filter((item) => !item.done);
-      saveTodos(todos);
-      render();
-    }
 
-    function startEdit(id) {
-        const target = todos.find((item) => item.id === Number(id));
-        if (!target) return;
+async function refresh() {
+  try {
+    todos = await fetchTodos();
+    render();
+  } catch (err) {
+    console.error(err);
+    alert(err.message || '加载失败');
+  }
+}
 
-        const newText = prompt('修改待办内容:',target.text);
-        if (newText === null) return;
+async function addTodo() {
+  const text = todoInput.value.trim();
+  if (!text) {
+    alert('请输入内容');
+    return;
+  }
 
-        const trimmed= newText.trim();
-        if (!trimmed ) {
-            alert('内容不能为空');
-            return;
-        }
+  try {
+    await createTodo(text);
+    todoInput.value = '';
+    await refresh();
+  } catch (err) {
+    alert(err.message || '新增失败');
+  }
+}
 
-        target.text = trimmed;
-        saveTodos(todos);
-        render();
-    }
-    //================5.事件绑定================
+async function deleteTodo(id) {
+  try {
+    await removeTodo(id);
+    await refresh();
+  } catch (err) {
+    alert(err.message || '删除失败');
+  }
+}
 
-    addBtn.addEventListener('click', addTodo);
-    //输入框：只负责按回车添加
-    todoInput.addEventListener('keydown',(e) =>{
-        if(e.key === 'Enter') {
-            addTodo();
-        }
-    });
+async function toggleTodo(id) {
+  const target = todos.find((item) => item.id === Number(id));
+  if (!target) return;
 
-    //2.列表：负责点击删除/切换完成状态（事件委托）
+  try {
+    await updateTodo(target.id, { done: !target.done });
+    await refresh();
+  } catch (err) {
+    alert(err.message || '修改失败');
+  }
+}
 
-    todoList.addEventListener('click',(e) => {
-        const id = e.target.dataset.id;
-        if(!id) return;
+async function startEdit(id) {
+  const target = todos.find((item) => item.id === Number(id));
+  if (!target) return;
 
-        if(e.target.classList.contains('delete-btn')){
-            deleteTodo(id);
+  const newText = prompt('修改待办内容：', target.text);
+  if (newText === null) return;
 
-        }else if(e.target.classList.contains('todo-text')){
-            toggleTodo(id);
-        }
-        else if (e.target.classList.contains('edit-btn')) {
-            startEdit(id);
-        }
-    });
+  const text = newText.trim();
+  if (!text) {
+    alert('内容不能为空');
+    return;
+  }
 
-    filterBtns.forEach((btn) => {
-        btn.addEventListener('click',() => {
-            currentFilter = btn.dataset.filter;
-        render();
-    });
-    });
+  try {
+    await updateTodo(target.id, { text });
+    await refresh();
+  } catch (err) {
+    alert(err.message || '编辑失败');
+  }
+}
 
-    toggleAllBtn.addEventListener('click',toggleAll);
-    clearDoneBtn.addEventListener('click',clearDone);
+async function toggleAll() {
+  const allDone = todos.length > 0 && todos.every((item) => item.done);
 
-    searchInput.addEventListener('input',(e) =>{
-              searchKeyword = e.target.value.trim();
-              render();
-          });
-   //初始化
-   render();       
+  try {
+    await Promise.all(
+      todos.map((item) => updateTodo(item.id, { done: !allDone }))
+    );
+    await refresh();
+  } catch (err) {
+    alert(err.message || '批量操作失败');
+  }
+}
+
+async function clearDone() {
+  const doneItems = todos.filter((item) => item.done);
+
+  try {
+    await Promise.all(doneItems.map((item) => removeTodo(item.id)));
+    await refresh();
+  } catch (err) {
+    alert(err.message || '清空失败');
+  }
+}
+
+// 事件绑定
+addBtn.addEventListener('click', addTodo);
+
+todoInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') addTodo();
+});
+
+todoList.addEventListener('click', (e) => {
+  const id = e.target.dataset.id;
+  if (!id) return;
+
+  if (e.target.classList.contains('delete-btn')) {
+    deleteTodo(id);
+  } else if (e.target.classList.contains('todo-text')) {
+    toggleTodo(id);
+  } else if (e.target.classList.contains('edit-btn')) {
+    startEdit(id);
+  }
+});
+
+filterBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentFilter = btn.dataset.filter;
+    render();
+  });
+});
+
+toggleAllBtn.addEventListener('click', toggleAll);
+clearDoneBtn.addEventListener('click', clearDone);
+
+searchInput.addEventListener('input', (e) => {
+  searchKeyword = e.target.value.trim();
+  render();
+});
+
+// 初始化：从后端拿数据
+refresh();

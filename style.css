@@ -101,8 +101,8 @@ button:hover {
 }
 
 .filter-btn {
-  background: #4a90e2;
-  color:#fff;
+  background: #e8eef7;
+  color: #333;
 }
 
 .filter-btn.active {
@@ -131,7 +131,7 @@ button:hover {
 
 .todo-item.done .todo-text {
   text-decoration: line-through;
-  color: #4a90e2;
+  color: #999;
 }
 
 .todo-text {
